@@ -1,7 +1,7 @@
 {
-  "name": "PocketLedger",
-  "short_name": "PocketLedger",
-  "description": "Fast, private personal finance, monthly budgets, and bill splitting — stored right on your iPhone.",
+  "name": "MoneyLens",
+  "short_name": "MoneyLens",
+  "description": "Fast, private money observer, expense tracker, budgets, and bill splitting — stored right on your iPhone.",
   "start_url": "/?source=homescreen",
   "scope": "/",
   "display": "standalone",

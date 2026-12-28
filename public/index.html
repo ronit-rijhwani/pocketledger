@@ -3,14 +3,14 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no" />
-  <title>PocketLedger — Personal Finance & Budgets</title>
-  <meta name="description" content="Track daily expenses, manage monthly budgets, and split bills with friends — fast, private, and designed for iPhone." />
+  <title>MoneyLens — Personal Money Observer & Tracker</title>
+  <meta name="description" content="Observe daily spending, track monthly budgets, and split bills with friends — fast, private, and designed for iPhone." />
 
   <!-- iOS Web App / Home Screen Support -->
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="PocketLedger" />
+  <meta name="apple-mobile-web-app-title" content="MoneyLens" />
   <meta name="format-detection" content="telephone=no" />
   <meta name="theme-color" content="#F4F3EF" media="(prefers-color-scheme: light)" />
   <meta name="theme-color" content="#0C0F0E" media="(prefers-color-scheme: dark)" />
@@ -28,7 +28,7 @@
   <script>
     (function () {
       try {
-        var raw = localStorage.getItem('pocketledger_v1');
+        var raw = localStorage.getItem('moneylens_v1') || localStorage.getItem('pocketledger_v1');
         var theme = 'system';
         if (raw) {
           var parsed = JSON.parse(raw);
@@ -48,7 +48,7 @@
     <header class="top-bar">
       <div class="top-bar-inner">
         <div class="brand-group">
-          <img src="/icons/favicon.png" alt="PocketLedger" class="brand-mark" width="28" height="28" />
+          <img src="/icons/favicon.png" alt="MoneyLens" class="brand-mark" width="28" height="28" />
           <h1 id="page-title" class="page-title">Overview</h1>
         </div>
         <div class="top-bar-actions">
@@ -530,8 +530,8 @@
     </div>
     <div class="sheet-body install-guide-body">
       <div class="guide-hero">
-        <img src="/icons/apple-touch-icon.png" alt="PocketLedger icon" width="68" height="68" class="guide-app-icon" />
-        <p>Install PocketLedger on your Home Screen so it launches full-screen and works even without signal.</p>
+        <img src="/icons/apple-touch-icon.png" alt="MoneyLens icon" width="68" height="68" class="guide-app-icon" />
+        <p>Install MoneyLens on your Home Screen so it launches full-screen and works even without signal.</p>
       </div>
       <ol class="guide-steps">
         <li>

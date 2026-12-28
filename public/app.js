@@ -1,7 +1,8 @@
 (() => {
   'use strict';
 
-  const STORAGE_KEY = 'pocketledger_v1';
+  const STORAGE_KEY = 'moneylens_v1';
+  const LEGACY_STORAGE_KEY = 'pocketledger_v1';
   const RING_CIRCUMFERENCE = 2 * Math.PI * 29; // r = 29 in SVG
 
   const CURRENCIES = {
@@ -105,7 +106,7 @@
 
   function loadState() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
+      const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
       if (!raw) return structuredClone(DEFAULT_STATE);
       const parsed = JSON.parse(raw);
       return {
@@ -1031,12 +1032,12 @@
         esc(tx.note || ''),
       ].join(','));
     }
-    downloadFile(rows.join('\n'), `pocketledger-${toISODate(new Date())}.csv`, 'text/csv;charset=utf-8');
+    downloadFile(rows.join('\n'), `moneylens-${toISODate(new Date())}.csv`, 'text/csv;charset=utf-8');
     showToast('CSV downloaded');
   }
 
   function exportJSON() {
-    downloadFile(JSON.stringify(state, null, 2), `pocketledger-backup-${toISODate(new Date())}.json`, 'application/json');
+    downloadFile(JSON.stringify(state, null, 2), `moneylens-backup-${toISODate(new Date())}.json`, 'application/json');
     showToast('Backup saved');
   }
 

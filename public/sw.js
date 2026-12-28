@@ -1,4 +1,4 @@
-const CACHE_NAME = 'pocketledger-v1';
+const CACHE_NAME = 'moneylens-v1';
 const APP_SHELL = [
   '/',
   '/index.html',

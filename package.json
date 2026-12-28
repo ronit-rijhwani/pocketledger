@@ -1,8 +1,8 @@
 {
-  "name": "pocketledger",
+  "name": "moneylens",
   "version": "1.0.0",
   "private": true,
-  "description": "Mobile-first personal finance, budget, and bill-splitting web app designed for iPhone.",
+  "description": "Mobile-first money observer, expense tracker, budget, and bill-splitting web app designed for iPhone.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js"

@@ -144,5 +144,5 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`PocketLedger running at http://localhost:${PORT}`);
+  console.log(`MoneyLens running at http://localhost:${PORT}`);
 });

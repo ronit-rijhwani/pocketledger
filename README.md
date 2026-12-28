@@ -1,6 +1,6 @@
-# PocketLedger
+# MoneyLens
 
-A fast, private, mobile-first personal finance web app designed for iPhone. Install it straight to your Home Screen from Safari for full-screen, offline-ready daily tracking.
+A fast, private, mobile-first money observer & expense tracker designed for iPhone. Install it straight to your Home Screen from Safari for full-screen, offline-ready daily tracking.
 
 ## Features
 
