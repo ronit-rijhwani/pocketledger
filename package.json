@@ -3,9 +3,9 @@
   "version": "1.0.0",
   "private": true,
   "description": "Mobile-first money observer, expense tracker, budget, and bill-splitting web app designed for iPhone.",
-  "main": "server.js",
+  "main": "scripts/local-server.js",
   "scripts": {
-    "start": "node server.js"
+    "start": "node scripts/local-server.js"
   },
   "engines": {
     "node": ">=20.0.0"
