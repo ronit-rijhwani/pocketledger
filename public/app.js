@@ -3,8 +3,6 @@
 
   const STORAGE_KEY = 'moneylens_v1';
   const LEGACY_STORAGE_KEY = 'pocketledger_v1';
-  const RING_CIRCUMFERENCE = 2 * Math.PI * 29; // r = 29 in SVG
-
   const CURRENCIES = {
     INR: { symbol: '₹', locale: 'en-IN', decimals: 0, quick: [50, 100, 500, 1000], budgetQuick: [15000, 30000, 50000, 75000] },
     USD: { symbol: '$', locale: 'en-US', decimals: 2, quick: [5, 10, 25, 100], budgetQuick: [1000, 2000, 3500, 5000] },
@@ -39,7 +37,7 @@
   };
 
   const TAB_TITLES = {
-    home: 'Overview',
+    home: 'MoneyLens',
     activity: 'Activity',
     budgets: 'Budgets',
     split: 'Split Bills',
@@ -63,7 +61,6 @@
   let activityTypeFilter = 'all';
   let activityCategoryFilter = null;
   let activitySearch = '';
-  let selectedDonutCat = null;
 
   let editingTxId = null;
   let txFormType = 'expense';
@@ -247,11 +244,11 @@
     if (!TAB_TITLES[tab]) tab = 'home';
     activeTab = tab;
     document.querySelectorAll('.view').forEach((el) => el.classList.toggle('active', el.id === `view-${tab}`));
-    document.querySelectorAll('.tab-item').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab));
+    document.querySelectorAll('.tab-item').forEach((el) => el.classList.toggle('active', el.dataset.tab === tab || (tab === 'budgets' && el.dataset.tab === 'home')));
     document.getElementById('page-title').textContent = TAB_TITLES[tab];
 
-    const fab = document.getElementById('fab-add');
-    fab.classList.toggle('hidden', tab === 'split' || tab === 'settings');
+    const backBtn = document.getElementById('budgets-back-btn');
+    if (backBtn) backBtn.classList.toggle('hidden', tab !== 'budgets');
 
     if (history.replaceState) {
       history.replaceState(null, '', `#${tab}`);
@@ -276,7 +273,9 @@
   // ---------- Rendering ----------
 
   function render() {
-    document.getElementById('month-label').textContent = formatMonthLabel(currentYear, currentMonth);
+    const ml = formatMonthLabel(currentYear, currentMonth);
+    const eyebrow = document.getElementById('month-label-eyebrow');
+    if (eyebrow) eyebrow.textContent = ml;
     if (activeTab === 'home') renderHome();
     if (activeTab === 'activity') renderActivity();
     if (activeTab === 'budgets') renderBudgets();
@@ -284,79 +283,85 @@
     if (activeTab === 'settings') renderSettings();
   }
 
+  function getMonthStats(txs) {
+    const grossSpent = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const refunds = txs.filter((t) => t.type === 'income' && t.category === 'refund').reduce((s, t) => s + t.amount, 0);
+    const income = txs.filter((t) => t.type === 'income' && t.category !== 'refund').reduce((s, t) => s + t.amount, 0);
+    const netSpent = Math.max(0, grossSpent - refunds);
+    return { grossSpent, refunds, income, netSpent };
+  }
+
   function renderHome() {
     const txs = getMonthTransactions();
-    const spent = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
-    const income = txs.filter((t) => t.type === 'income').reduce((s, t) => s + t.amount, 0);
-    const net = income - spent;
+    const { grossSpent, refunds, income, netSpent } = getMonthStats(txs);
     const budget = state.budgets.overall || 0;
     const daysLeft = getDaysRemainingInMonth();
 
-    // Install banner check (show on non-standalone browsers unless dismissed)
     const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     document.getElementById('install-banner').classList.toggle('hidden', isStandalone || state.settings.hideInstallBanner);
 
-    document.getElementById('hero-spent').textContent = formatMoney(spent);
-    document.getElementById('hero-income').textContent = formatMoney(income, { compact: true });
-    const netEl = document.getElementById('hero-net');
-    netEl.textContent = formatMoney(net, { signed: true, compact: true });
+    document.getElementById('hero-spent').textContent = formatMoney(netSpent);
 
-    // Budget Ring & Daily Safe-to-Spend
-    const ring = document.getElementById('hero-ring-progress');
-    ring.style.strokeDasharray = `${RING_CIRCUMFERENCE}`;
-    const ringPctEl = document.getElementById('hero-ring-pct');
-    const dailyEl = document.getElementById('hero-daily');
-    const budgetLabelEl = document.getElementById('hero-budget-label');
-    const budgetTextEl = document.getElementById('hero-budget-text');
+    // Clear, honest subtitle explaining refunds & income (zero confusing 299%!)
+    const subEl = document.getElementById('hero-sub');
+    if (txs.length === 0) {
+      subEl.textContent = 'No entries yet this month';
+    } else {
+      const parts = [];
+      if (grossSpent > 0 && refunds > 0) {
+        parts.push(`${formatMoney(grossSpent)} spent`);
+        parts.push(`<span class="refund-tag">−${formatMoney(refunds)} refunded</span>`);
+      } else if (grossSpent > 0) {
+        parts.push(`${formatMoney(grossSpent)} gross spent`);
+      } else if (refunds > 0) {
+        parts.push(`<span class="refund-tag">${formatMoney(refunds)} refunded</span>`);
+      }
+      if (income > 0) {
+        parts.push(`<span class="income-tag">+${formatMoney(income, { compact: true })} income</span>`);
+      }
+      subEl.innerHTML = parts.length > 0 ? parts.join(' · ') : 'All clear this month';
+    }
 
-    ring.classList.remove('warn', 'over');
+    // Budget progress bar (only shown when a monthly cap is actually set)
+    const meter = document.getElementById('hero-budget-meter');
+    const cta = document.getElementById('hero-budget-cta');
 
     if (budget > 0) {
-      const ratio = spent / budget;
-      const pct = Math.round(ratio * 100);
-      const offset = RING_CIRCUMFERENCE * (1 - Math.min(1, ratio));
-      ring.style.strokeDashoffset = `${offset}`;
-      ringPctEl.textContent = `${pct}%`;
-      if (ratio >= 1) ring.classList.add('over');
-      else if (ratio >= 0.8) ring.classList.add('warn');
+      meter.classList.remove('hidden');
+      cta.classList.add('hidden');
 
-      const remaining = budget - spent;
-      if (daysLeft > 0) {
-        budgetLabelEl.textContent = 'Safe / Day';
-        dailyEl.textContent = remaining >= 0 ? formatMoney(remaining / daysLeft, { compact: true }) : 'Over';
+      const ratio = netSpent / budget;
+      const pct = Math.round(ratio * 100);
+      const remaining = budget - netSpent;
+      document.getElementById('hero-meter-val').textContent = `${pct}% of ${formatMoney(budget, { compact: true })}`;
+
+      const bar = document.getElementById('hero-meter-bar');
+      bar.style.width = `${Math.min(100, ratio * 100)}%`;
+      bar.classList.remove('warn', 'over');
+      if (ratio >= 1) bar.classList.add('over');
+      else if (ratio >= 0.8) bar.classList.add('warn');
+
+      const foot = document.getElementById('hero-meter-foot');
+      if (remaining < 0) {
+        foot.textContent = `${formatMoney(Math.abs(remaining))} over budget`;
+      } else if (daysLeft > 0) {
+        foot.textContent = `${formatMoney(remaining / daysLeft, { compact: true })} safe per day · ${daysLeft} ${daysLeft === 1 ? 'day' : 'days'} left`;
       } else {
-        budgetLabelEl.textContent = 'Budget';
-        dailyEl.textContent = formatMoney(remaining, { signed: true, compact: true });
+        foot.textContent = `${formatMoney(remaining)} left of budget`;
       }
-      budgetTextEl.textContent = remaining >= 0
-        ? `${formatMoney(remaining)} left of ${formatMoney(budget)} budget`
-        : `${formatMoney(Math.abs(remaining))} over your ${formatMoney(budget)} budget`;
-    } else if (income > 0) {
-      const ratio = spent / income;
-      const pct = Math.round(ratio * 100);
-      ring.style.strokeDashoffset = `${RING_CIRCUMFERENCE * (1 - Math.min(1, ratio))}`;
-      ringPctEl.textContent = `${pct}%`;
-      if (ratio >= 1) ring.classList.add('over');
-      else if (ratio >= 0.85) ring.classList.add('warn');
-
-      budgetLabelEl.textContent = 'Saved';
-      dailyEl.textContent = income > 0 ? `${Math.max(0, Math.round(((income - spent) / income) * 100))}%` : '—';
-      budgetTextEl.textContent = 'Set a monthly budget to unlock daily allowance';
     } else {
-      ring.style.strokeDashoffset = `${RING_CIRCUMFERENCE}`;
-      ringPctEl.textContent = '—';
-      budgetLabelEl.textContent = 'Safe / Day';
-      dailyEl.textContent = '—';
-      budgetTextEl.textContent = 'Set a monthly budget to see your daily allowance';
+      meter.classList.add('hidden');
+      cta.classList.remove('hidden');
+      document.getElementById('hero-budget-text').textContent = 'Set a monthly budget';
     }
 
     const empty = txs.length === 0;
     document.getElementById('home-empty').classList.toggle('hidden', !empty);
-    document.getElementById('home-breakdown-card').classList.toggle('hidden', spent === 0);
+    document.getElementById('home-breakdown-card').classList.toggle('hidden', grossSpent === 0);
     document.getElementById('home-recent-card').classList.toggle('hidden', empty);
 
-    if (spent > 0) {
-      renderDonut(txs.filter((t) => t.type === 'expense'), spent);
+    if (grossSpent > 0) {
+      renderStackedBreakdown(txs.filter((t) => t.type === 'expense'), grossSpent);
     }
 
     const recentList = document.getElementById('recent-list');
@@ -364,7 +369,7 @@
     attachTxRowListeners(recentList);
   }
 
-  function renderDonut(expenses, total) {
+  function renderStackedBreakdown(expenses, total) {
     const totalsByCat = {};
     for (const tx of expenses) {
       totalsByCat[tx.category] = (totalsByCat[tx.category] || 0) + tx.amount;
@@ -373,55 +378,33 @@
       .map(([id, value]) => ({ cat: getCategory('expense', id), value }))
       .sort((a, b) => b.value - a.value);
 
-    const svg = document.getElementById('donut-svg');
-    const r = 64;
-    const cx = 90;
-    const cy = 90;
-    const circ = 2 * Math.PI * r;
-    const gap = items.length > 1 ? 4 : 0;
-
-    let offset = 0;
-    svg.innerHTML = items.map((item) => {
-      const segLen = Math.max(2, (item.value / total) * circ - gap);
-      const isDim = selectedDonutCat && selectedDonutCat !== item.cat.id;
-      const html = `<circle class="donut-segment" data-cat-id="${escapeHtml(item.cat.id)}" cx="${cx}" cy="${cy}" r="${r}" fill="none" stroke="${item.cat.color}" stroke-width="${selectedDonutCat === item.cat.id ? 26 : 22}" stroke-dasharray="${segLen} ${circ}" stroke-dashoffset="${-offset}" style="opacity:${isDim ? 0.3 : 1}" />`;
-      offset += (item.value / total) * circ;
-      return html;
+    const barEl = document.getElementById('stacked-bar');
+    barEl.innerHTML = items.map((item) => {
+      const pct = Math.max(2, (item.value / total) * 100);
+      return `<div class="stacked-seg" data-cat-id="${escapeHtml(item.cat.id)}" style="width:${pct}%;background:${item.cat.color}" title="${escapeHtml(item.cat.label)}: ${escapeHtml(formatMoney(item.value))}"></div>`;
     }).join('');
 
-    const activeItem = selectedDonutCat ? items.find((i) => i.cat.id === selectedDonutCat) : null;
-    if (!activeItem) selectedDonutCat = null;
-    document.getElementById('donut-center-label').textContent = activeItem ? activeItem.cat.label : 'Total';
-    document.getElementById('donut-center-value').textContent = formatMoney(activeItem ? activeItem.value : total, { compact: true });
+    const gridEl = document.getElementById('cat-summary-grid');
+    gridEl.innerHTML = items.slice(0, 6).map((item) => `
+      <button type="button" class="cat-summary-item" data-cat-id="${escapeHtml(item.cat.id)}">
+        <span class="cat-summary-left">
+          <span class="cat-dot" style="background:${item.cat.color}"></span>
+          <span class="cat-summary-name">${escapeHtml(item.cat.label)}</span>
+        </span>
+        <span class="cat-summary-amt tabular">${formatMoney(item.value, { compact: true })}</span>
+      </button>
+    `).join('');
 
-    const legend = document.getElementById('donut-legend');
-    legend.innerHTML = items.slice(0, 5).map((item) => {
-      const pct = Math.round((item.value / total) * 100);
-      return `
-        <li class="legend-item" data-cat-id="${escapeHtml(item.cat.id)}">
-          <div class="legend-left">
-            <span class="legend-dot" style="background:${item.cat.color}"></span>
-            <span class="legend-name">${escapeHtml(item.cat.label)}</span>
-          </div>
-          <span class="legend-pct tabular">${pct}%</span>
-        </li>
-      `;
-    }).join('');
-
-    svg.querySelectorAll('.donut-segment').forEach((seg) => {
-      seg.addEventListener('click', () => {
-        const id = seg.dataset.catId;
-        selectedDonutCat = selectedDonutCat === id ? null : id;
-        renderDonut(expenses, total);
-      });
+    const jumpToCat = (id) => {
+      activityTypeFilter = 'expense';
+      activityCategoryFilter = id;
+      switchTab('activity');
+    };
+    barEl.querySelectorAll('.stacked-seg').forEach((seg) => {
+      seg.addEventListener('click', () => jumpToCat(seg.dataset.catId));
     });
-
-    legend.querySelectorAll('.legend-item').forEach((li) => {
-      li.addEventListener('click', () => {
-        activityTypeFilter = 'expense';
-        activityCategoryFilter = li.dataset.catId;
-        switchTab('activity');
-      });
+    gridEl.querySelectorAll('.cat-summary-item').forEach((btn) => {
+      btn.addEventListener('click', () => jumpToCat(btn.dataset.catId));
     });
   }
 
@@ -524,12 +507,14 @@
     groupsEl.innerHTML = Array.from(grouped.entries()).map(([date, list]) => {
       const dayNet = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0);
       return `
-        <div class="card tx-group-card">
+        <div class="tx-group-wrap">
           <div class="tx-group-header">
             <span class="tx-group-date">${escapeHtml(formatDateHeading(date))}</span>
             <span class="tx-group-total tabular">${formatMoney(dayNet, { signed: true })}</span>
           </div>
-          <ul class="tx-list">${list.map(txRowHtml).join('')}</ul>
+          <div class="group-card list-flush">
+            <ul class="tx-list">${list.map(txRowHtml).join('')}</ul>
+          </div>
         </div>
       `;
     }).join('');
@@ -537,13 +522,16 @@
   }
 
   function renderBudgets() {
-    const expenses = getMonthTransactions().filter((t) => t.type === 'expense');
-    const totalSpent = expenses.reduce((s, t) => s + t.amount, 0);
+    const txs = getMonthTransactions();
+    const expenses = txs.filter((t) => t.type === 'expense');
+    const { refunds, netSpent: totalSpent } = getMonthStats(txs);
     const overall = state.budgets.overall || 0;
 
     document.getElementById('budget-master-total').textContent = overall > 0 ? formatMoney(overall) : 'Not set';
     document.getElementById('edit-overall-budget-btn').textContent = overall > 0 ? 'Edit cap' : 'Set cap';
-    document.getElementById('budget-master-spent').textContent = `${formatMoney(totalSpent)} spent`;
+    document.getElementById('budget-master-spent').textContent = refunds > 0
+      ? `${formatMoney(totalSpent)} net spent (${formatMoney(refunds)} refunded)`
+      : `${formatMoney(totalSpent)} spent`;
 
     const bar = document.getElementById('budget-master-bar');
     const pacing = document.getElementById('budget-master-pacing');
@@ -725,7 +713,7 @@
     }
     section.classList.remove('hidden');
     historyEl.innerHTML = state.splits.map((s) => `
-      <div class="card split-history-card">
+      <div class="group-card split-history-card">
         <div class="split-history-top">
           <div>
             <div class="split-history-title">${escapeHtml(s.title)}</div>
@@ -965,41 +953,7 @@
     showToast(val > 0 ? 'Budget saved' : 'Budget cleared');
   }
 
-  // ---------- Sample Data, Export, Backup ----------
-
-  function loadSampleData() {
-    const scale = state.settings.currency === 'INR' ? 1 : state.settings.currency === 'JPY' ? 1.8 : 0.015;
-    const round = (n) => scale === 1 ? n : Math.max(1, Math.round(n * scale));
-    const y = currentYear;
-    const m = currentMonth;
-    const d = (day) => toISODate(new Date(y, m, Math.min(day, new Date(y, m + 1, 0).getDate())));
-    const t = Date.now();
-
-    state.transactions = [
-      { id: uid(), type: 'income', amount: round(85000), category: 'salary', date: d(1), method: 'Bank', note: 'Monthly salary', createdAt: t - 9000 },
-      { id: uid(), type: 'expense', amount: round(22000), category: 'bills', date: d(2), method: 'Bank', note: 'Apartment rent', createdAt: t - 8000 },
-      { id: uid(), type: 'expense', amount: round(3250), category: 'groceries', date: d(5), method: 'UPI', note: 'Weekly groceries', createdAt: t - 7000 },
-      { id: uid(), type: 'expense', amount: round(890), category: 'food', date: d(7), method: 'UPI', note: 'Coffee & sourdough toast', createdAt: t - 6000 },
-      { id: uid(), type: 'expense', amount: round(1450), category: 'transport', date: d(9), method: 'UPI', note: 'Metro pass & cab', createdAt: t - 5000 },
-      { id: uid(), type: 'expense', amount: round(649), category: 'subscriptions', date: d(11), method: 'Card', note: 'Streaming & cloud', createdAt: t - 4000 },
-      { id: uid(), type: 'expense', amount: round(2800), category: 'shopping', date: d(14), method: 'Card', note: 'Running socks & shirt', createdAt: t - 3000 },
-      { id: uid(), type: 'expense', amount: round(1650), category: 'health', date: d(17), method: 'Card', note: 'Pharmacy & vitamins', createdAt: t - 2000 },
-      { id: uid(), type: 'expense', amount: round(1820), category: 'food', date: d(Math.min(new Date().getDate(), 24)), method: 'UPI', note: 'Dinner with friends', createdAt: t - 1000 },
-    ];
-    state.budgets = {
-      overall: round(50000),
-      categories: {
-        food: round(8000),
-        groceries: round(9000),
-        transport: round(4000),
-        shopping: round(6000),
-        bills: round(24000),
-      },
-    };
-    saveState();
-    render();
-    showToast('Sample month loaded');
-  }
+  // ---------- Export & Backup ----------
 
   function downloadFile(content, filename, mime) {
     const blob = new Blob([content], { type: mime });
@@ -1077,30 +1031,29 @@
     document.getElementById('month-prev').addEventListener('click', () => {
       currentMonth -= 1;
       if (currentMonth < 0) { currentMonth = 11; currentYear -= 1; }
-      selectedDonutCat = null;
       render();
     });
     document.getElementById('month-next').addEventListener('click', () => {
       currentMonth += 1;
       if (currentMonth > 11) { currentMonth = 0; currentYear += 1; }
-      selectedDonutCat = null;
       render();
     });
     document.getElementById('month-label').addEventListener('click', () => {
       const today = new Date();
       currentYear = today.getFullYear();
       currentMonth = today.getMonth();
-      selectedDonutCat = null;
       render();
     });
 
-    // Home actions
-    document.getElementById('fab-add').addEventListener('click', () => openTxModal());
+    // Home & navigation actions
+    document.getElementById('tab-add-btn').addEventListener('click', () => openTxModal());
     document.getElementById('empty-add-btn').addEventListener('click', () => openTxModal());
-    document.getElementById('empty-sample-btn').addEventListener('click', loadSampleData);
     document.getElementById('home-see-all').addEventListener('click', () => switchTab('activity'));
     document.getElementById('home-see-budgets').addEventListener('click', () => switchTab('budgets'));
     document.getElementById('hero-budget-cta').addEventListener('click', () => switchTab('budgets'));
+    document.getElementById('hero-budget-meter').addEventListener('click', () => switchTab('budgets'));
+    document.getElementById('budgets-back-btn').addEventListener('click', () => switchTab('home'));
+    document.getElementById('setting-budgets-link').addEventListener('click', () => switchTab('budgets'));
 
     // Install banner & guide
     document.getElementById('install-show-guide').addEventListener('click', () => openSheet('install-sheet'));
@@ -1308,10 +1261,6 @@
       handleRestoreFile(e.target.files[0]);
       e.target.value = '';
     });
-    document.getElementById('load-sample-btn').addEventListener('click', () => {
-      loadSampleData();
-      switchTab('home');
-    });
     document.getElementById('clear-all-btn').addEventListener('click', () => {
       if (!confirm('Clear all transactions, budgets, and saved splits from this device? This cannot be undone.')) return;
       state.transactions = [];
@@ -1325,8 +1274,43 @@
 
   // ---------- Init ----------
 
+  function setupSplash() {
+    const splash = document.getElementById('splash-screen');
+    if (!splash) return;
+    const sym = getCurrency().symbol.trim();
+    const noteMap = state.settings.currency === 'INR'
+      ? ['₹100', '₹200', '₹500']
+      : [`${sym}10`, `${sym}20`, `${sym}50`];
+    const n1 = document.getElementById('splash-note-1');
+    const n2 = document.getElementById('splash-note-2');
+    const n3 = document.getElementById('splash-note-3');
+    if (n1) n1.textContent = noteMap[0];
+    if (n2) n2.textContent = noteMap[1];
+    if (n3) n3.textContent = noteMap[2];
+
+    const subText = document.querySelector('.splash-sub');
+    if (subText && state.settings.currency !== 'INR') {
+      subText.textContent = 'Observe every spend, clearly';
+    }
+
+    const dismiss = () => {
+      splash.classList.add('done');
+      setTimeout(() => splash.remove(), 460);
+    };
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      splash.remove();
+      return;
+    }
+    const timer = setTimeout(dismiss, 1850);
+    splash.addEventListener('click', () => {
+      clearTimeout(timer);
+      dismiss();
+    }, { once: true });
+  }
+
   function init() {
     applyTheme();
+    setupSplash();
     bindEvents();
 
     const params = new URLSearchParams(window.location.search);

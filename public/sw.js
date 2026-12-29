@@ -1,14 +1,17 @@
-const CACHE_NAME = 'moneylens-v1';
+const CACHE_NAME = 'moneylens-v2';
 const APP_SHELL = [
   '/',
   '/index.html',
   '/styles.css',
   '/app.js',
   '/manifest.json',
+  '/favicon.ico',
   '/icons/apple-touch-icon.png',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/favicon.png',
+  '/icons/splash-light.png',
+  '/icons/splash-dark.png',
 ];
 
 self.addEventListener('install', (event) => {
@@ -32,7 +35,6 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || url.pathname === '/healthz') return;
 
-  // Network-first for HTML so updates propagate smoothly, with offline cache fallback
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
       fetch(request)
@@ -46,7 +48,6 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // Stale-while-revalidate for static assets
   event.respondWith(
     caches.match(request).then((cached) => {
       const networkFetch = fetch(request)

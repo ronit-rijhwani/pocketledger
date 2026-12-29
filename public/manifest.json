@@ -6,8 +6,8 @@
   "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#F5F4F0",
-  "theme_color": "#0D6B4F",
+  "background_color": "#0B1612",
+  "theme_color": "#000000",
   "categories": ["finance", "productivity", "utilities"],
   "icons": [
     {
@@ -25,9 +25,9 @@
   ],
   "shortcuts": [
     {
-      "name": "Add Expense",
+      "name": "Add Entry",
       "short_name": "Add",
-      "description": "Log a new expense or income entry",
+      "description": "Log a new expense, income, or refund",
       "url": "/?action=add",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192" }]
     },
