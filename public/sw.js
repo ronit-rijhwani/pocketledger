@@ -1,4 +1,4 @@
-const CACHE_NAME = 'moneylens-v2';
+const CACHE_NAME = 'moneylens-v3';
 const APP_SHELL = [
   '/',
   '/index.html',

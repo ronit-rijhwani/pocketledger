@@ -201,6 +201,33 @@
           <div class="cat-summary-grid" id="cat-summary-grid"></div>
         </div>
 
+        <!-- Daily Spend Bar Chart -->
+        <div id="home-daily-card" class="home-section hidden">
+          <div class="section-head">
+            <h2 class="section-title">Daily spend</h2>
+            <div class="range-pills" role="group" aria-label="Daily chart range">
+              <button type="button" class="range-pill active" data-daily-range="7">7D</button>
+              <button type="button" class="range-pill" data-daily-range="14">14D</button>
+              <button type="button" class="range-pill" data-daily-range="30">30D</button>
+            </div>
+          </div>
+          <div class="group-card daily-chart-card">
+            <div class="daily-chart-meta">
+              <span id="daily-chart-readout" class="tabular"></span>
+              <button id="daily-open-day-btn" class="text-link hidden" type="button">View day →</button>
+            </div>
+            <div class="daily-chart-plot">
+              <div id="daily-avg-line" class="daily-avg-line hidden"></div>
+              <div id="daily-bars" class="daily-bars" role="img" aria-label="Daily spending bars"></div>
+            </div>
+            <div class="daily-axis">
+              <span id="daily-axis-start"></span>
+              <span id="daily-axis-mid"></span>
+              <span id="daily-axis-end"></span>
+            </div>
+          </div>
+        </div>
+
         <!-- Grouped iOS Recent Ledger -->
         <div id="home-recent-card" class="home-section hidden">
           <div class="section-head">
@@ -215,40 +242,82 @@
 
       <!-- VIEW: ACTIVITY -->
       <section id="view-activity" class="view" aria-label="Activity">
-        <div class="search-wrap">
-          <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
-          <input id="activity-search" class="search-input" type="search" placeholder="Search notes, categories, UPI..." autocomplete="off" />
-          <button id="activity-search-clear" class="search-clear hidden" type="button" aria-label="Clear search">
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
-          </button>
+        <div class="segmented" role="tablist" aria-label="Activity view mode">
+          <button type="button" class="seg-btn active" data-activity-mode="list">List</button>
+          <button type="button" class="seg-btn" data-activity-mode="calendar">Calendar</button>
         </div>
 
-        <div class="chip-scroll" role="tablist" aria-label="Filter transactions">
-          <button class="filter-chip active" data-type-filter="all" type="button">All</button>
-          <button class="filter-chip" data-type-filter="expense" type="button">Expenses</button>
-          <button class="filter-chip" data-type-filter="income" type="button">Income &amp; Refunds</button>
-          <button id="category-filter-pill" class="filter-chip hidden" data-type-filter="clear-cat" type="button"></button>
+        <!-- List Mode -->
+        <div id="activity-list-panel" class="activity-panel">
+          <div class="search-wrap">
+            <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <input id="activity-search" class="search-input" type="search" placeholder="Search notes, categories, UPI..." autocomplete="off" />
+            <button id="activity-search-clear" class="search-clear hidden" type="button" aria-label="Clear search">
+              <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="M18 6L6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+
+          <div class="chip-scroll" role="tablist" aria-label="Filter transactions">
+            <button class="filter-chip active" data-type-filter="all" type="button">All</button>
+            <button class="filter-chip" data-type-filter="expense" type="button">Expenses</button>
+            <button class="filter-chip" data-type-filter="income" type="button">Income &amp; Refunds</button>
+            <button id="category-filter-pill" class="filter-chip hidden" data-type-filter="clear-cat" type="button"></button>
+          </div>
+
+          <div class="activity-summary-strip">
+            <div class="mini-stat">
+              <span class="mini-stat-label">Spent</span>
+              <span class="mini-stat-val tabular" id="act-sum-out">₹0</span>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">In / Refunds</span>
+              <span class="mini-stat-val income tabular" id="act-sum-in">₹0</span>
+            </div>
+            <div class="mini-stat">
+              <span class="mini-stat-label">Entries</span>
+              <span class="mini-stat-val tabular" id="act-sum-count">0</span>
+            </div>
+          </div>
+
+          <div id="activity-groups" class="tx-groups"></div>
+          <div id="activity-empty" class="group-card empty-card compact hidden">
+            <p class="muted">No matching entries for this month.</p>
+            <button id="activity-reset-filters" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
+          </div>
         </div>
 
-        <div class="activity-summary-strip">
-          <div class="mini-stat">
-            <span class="mini-stat-label">Spent</span>
-            <span class="mini-stat-val tabular" id="act-sum-out">₹0</span>
+        <!-- Calendar Mode -->
+        <div id="activity-calendar-panel" class="activity-panel hidden">
+          <div class="group-card calendar-card">
+            <div class="cal-summary-row">
+              <span id="cal-month-summary" class="cal-month-summary tabular">0 active days</span>
+              <div class="cal-legend">
+                <span><i class="cal-dot-sample spend"></i>Spend</span>
+                <span><i class="cal-dot-sample in"></i>In</span>
+              </div>
+            </div>
+            <div class="cal-weekdays" aria-hidden="true">
+              <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span><span>Sat</span>
+            </div>
+            <div id="calendar-grid" class="calendar-grid" role="grid" aria-label="Monthly spending calendar"></div>
           </div>
-          <div class="mini-stat">
-            <span class="mini-stat-label">In / Refunds</span>
-            <span class="mini-stat-val income tabular" id="act-sum-in">₹0</span>
-          </div>
-          <div class="mini-stat">
-            <span class="mini-stat-label">Entries</span>
-            <span class="mini-stat-val tabular" id="act-sum-count">0</span>
-          </div>
-        </div>
 
-        <div id="activity-groups" class="tx-groups"></div>
-        <div id="activity-empty" class="group-card empty-card compact hidden">
-          <p class="muted">No matching entries for this month.</p>
-          <button id="activity-reset-filters" class="btn btn-secondary btn-sm" type="button">Reset filters</button>
+          <div class="cal-day-detail">
+            <div class="tx-group-header">
+              <span id="cal-selected-heading" class="tx-group-date">Today</span>
+              <div class="day-header-right">
+                <span id="cal-selected-total" class="tx-group-total tabular">₹0</span>
+                <button id="cal-add-day-btn" class="day-add-btn" type="button">+ Add</button>
+              </div>
+            </div>
+            <div id="cal-day-list-card" class="group-card list-flush hidden">
+              <ul id="cal-day-list" class="tx-list"></ul>
+            </div>
+            <div id="cal-day-empty" class="group-card empty-card compact hidden">
+              <p class="muted" id="cal-day-empty-text">No entries on this day.</p>
+              <button id="cal-day-empty-add" class="btn btn-secondary btn-sm" type="button">Add entry for this day</button>
+            </div>
+          </div>
         </div>
       </section>
 

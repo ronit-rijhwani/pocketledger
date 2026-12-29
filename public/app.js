@@ -58,9 +58,13 @@
   let currentMonth = now.getMonth(); // 0-indexed
 
   // UI transient state
+  let activityMode = 'list';
   let activityTypeFilter = 'all';
   let activityCategoryFilter = null;
   let activitySearch = '';
+  let selectedCalDate = toISODate(new Date());
+  let dailyRange = 7;
+  let selectedChartDate = null;
 
   let editingTxId = null;
   let txFormType = 'expense';
@@ -364,6 +368,13 @@
       renderStackedBreakdown(txs.filter((t) => t.type === 'expense'), grossSpent);
     }
 
+    const dailyCard = document.getElementById('home-daily-card');
+    if (dailyCard) {
+      const showDaily = state.transactions.some((t) => t.type === 'expense');
+      dailyCard.classList.toggle('hidden', !showDaily);
+      if (showDaily) renderDailyChart();
+    }
+
     const recentList = document.getElementById('recent-list');
     recentList.innerHTML = txs.slice(0, 5).map(txRowHtml).join('');
     attachTxRowListeners(recentList);
@@ -408,6 +419,77 @@
     });
   }
 
+  function renderDailyChart() {
+    document.querySelectorAll('.range-pill[data-daily-range]').forEach((btn) => {
+      btn.classList.toggle('active', Number(btn.dataset.dailyRange) === dailyRange);
+    });
+
+    const today = new Date();
+    const todayStr = toISODate(today);
+    const days = [];
+    for (let i = dailyRange - 1; i >= 0; i -= 1) {
+      const d = new Date(today.getFullYear(), today.getMonth(), today.getDate() - i);
+      const iso = toISODate(d);
+      const spent = state.transactions
+        .filter((t) => t.type === 'expense' && t.date === iso)
+        .reduce((s, t) => s + t.amount, 0);
+      days.push({ iso, dateObj: d, spent });
+    }
+
+    const maxSpent = Math.max(1, ...days.map((d) => d.spent));
+    const totalSpent = days.reduce((s, d) => s + d.spent, 0);
+    const avgSpent = totalSpent / dailyRange;
+    const peak = days.reduce((best, cur) => (cur.spent > best.spent ? cur : best), days[0]);
+
+    const avgLine = document.getElementById('daily-avg-line');
+    if (avgSpent > 0) {
+      const pctFromBottom = Math.min(96, Math.max(4, (avgSpent / maxSpent) * 100));
+      avgLine.style.bottom = `${pctFromBottom}%`;
+      avgLine.classList.remove('hidden');
+    } else {
+      avgLine.classList.add('hidden');
+    }
+
+    const barsEl = document.getElementById('daily-bars');
+    barsEl.innerHTML = days.map((d) => {
+      const h = d.spent > 0 ? Math.max(8, (d.spent / maxSpent) * 100) : 3;
+      const cls = [
+        'daily-bar-col',
+        d.spent > 0 ? 'has-spend' : '',
+        d.iso === todayStr ? 'is-today' : '',
+        d.iso === selectedChartDate ? 'is-selected' : '',
+      ].filter(Boolean).join(' ');
+      return `<button type="button" class="${cls}" data-bar-date="${d.iso}" aria-label="${escapeHtml(formatShortDate(d.iso))}: ${escapeHtml(formatMoney(d.spent))}"><span class="daily-bar-fill" style="height:${h}%"></span></button>`;
+    }).join('');
+
+    barsEl.querySelectorAll('[data-bar-date]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const iso = btn.dataset.barDate;
+        selectedChartDate = selectedChartDate === iso ? null : iso;
+        renderDailyChart();
+      });
+    });
+
+    const readoutEl = document.getElementById('daily-chart-readout');
+    const openDayBtn = document.getElementById('daily-open-day-btn');
+    const selectedDay = selectedChartDate ? days.find((d) => d.iso === selectedChartDate) : null;
+    if (selectedDay) {
+      readoutEl.innerHTML = `<strong>${escapeHtml(formatDateHeading(selectedDay.iso))}</strong> · ${escapeHtml(formatMoney(selectedDay.spent))} spent`;
+      openDayBtn.classList.remove('hidden');
+    } else {
+      selectedChartDate = null;
+      readoutEl.innerHTML = totalSpent > 0
+        ? `Avg <strong>${escapeHtml(formatMoney(avgSpent, { compact: true }))}</strong>/day · Peak ${escapeHtml(formatMoney(peak.spent, { compact: true }))}`
+        : 'No spending in this window';
+      openDayBtn.classList.add('hidden');
+    }
+
+    const fmtAxis = (d) => d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    document.getElementById('daily-axis-start').textContent = fmtAxis(days[0].dateObj);
+    document.getElementById('daily-axis-mid').textContent = fmtAxis(days[Math.floor(days.length / 2)].dateObj);
+    document.getElementById('daily-axis-end').textContent = 'Today';
+  }
+
   function txRowHtml(tx) {
     const cat = getCategory(tx.type, tx.category);
     const title = tx.note?.trim() ? tx.note.trim() : cat.label;
@@ -443,7 +525,30 @@
     });
   }
 
+  function syncSelectedCalDateToMonth() {
+    const prefix = monthKey(currentYear, currentMonth);
+    if (!selectedCalDate || !selectedCalDate.startsWith(prefix)) {
+      const today = new Date();
+      if (today.getFullYear() === currentYear && today.getMonth() === currentMonth) {
+        selectedCalDate = toISODate(today);
+      } else {
+        selectedCalDate = `${prefix}-01`;
+      }
+    }
+  }
+
   function renderActivity() {
+    document.querySelectorAll('.seg-btn[data-activity-mode]').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.activityMode === activityMode);
+    });
+    document.getElementById('activity-list-panel').classList.toggle('hidden', activityMode !== 'list');
+    document.getElementById('activity-calendar-panel').classList.toggle('hidden', activityMode !== 'calendar');
+
+    if (activityMode === 'calendar') {
+      renderCalendar();
+      return;
+    }
+
     let txs = getMonthTransactions();
     const q = activitySearch.trim().toLowerCase();
 
@@ -465,7 +570,6 @@
       });
     }
 
-    // Update filter pills
     document.querySelectorAll('.filter-chip[data-type-filter]').forEach((btn) => {
       if (btn.dataset.typeFilter === 'clear-cat') return;
       btn.classList.toggle('active', btn.dataset.typeFilter === activityTypeFilter);
@@ -510,7 +614,10 @@
         <div class="tx-group-wrap">
           <div class="tx-group-header">
             <span class="tx-group-date">${escapeHtml(formatDateHeading(date))}</span>
-            <span class="tx-group-total tabular">${formatMoney(dayNet, { signed: true })}</span>
+            <div class="day-header-right">
+              <span class="tx-group-total tabular">${formatMoney(dayNet, { signed: true })}</span>
+              <button type="button" class="day-add-btn" data-add-date="${escapeHtml(date)}" aria-label="Add entry on ${escapeHtml(date)}">+ Add</button>
+            </div>
           </div>
           <div class="group-card list-flush">
             <ul class="tx-list">${list.map(txRowHtml).join('')}</ul>
@@ -519,6 +626,96 @@
       `;
     }).join('');
     attachTxRowListeners(groupsEl);
+    groupsEl.querySelectorAll('[data-add-date]').forEach((btn) => {
+      btn.addEventListener('click', () => openTxModal(null, { date: btn.dataset.addDate }));
+    });
+  }
+
+  function renderCalendar() {
+    syncSelectedCalDateToMonth();
+    const txs = getMonthTransactions();
+    const byDay = {};
+    for (const tx of txs) {
+      if (!byDay[tx.date]) byDay[tx.date] = { spend: 0, income: 0, list: [] };
+      if (tx.type === 'expense') byDay[tx.date].spend += tx.amount;
+      else byDay[tx.date].income += tx.amount;
+      byDay[tx.date].list.push(tx);
+    }
+
+    const activeDays = Object.keys(byDay).length;
+    const totalSpend = txs.filter((t) => t.type === 'expense').reduce((s, t) => s + t.amount, 0);
+    const spendDays = Object.values(byDay).filter((d) => d.spend > 0);
+    const maxDaySpend = Math.max(1, ...spendDays.map((d) => d.spend));
+
+    const summaryEl = document.getElementById('cal-month-summary');
+    summaryEl.textContent = spendDays.length > 0
+      ? `${activeDays} active ${activeDays === 1 ? 'day' : 'days'} · avg ${formatMoney(totalSpend / spendDays.length, { compact: true })}/day`
+      : `${activeDays} active ${activeDays === 1 ? 'day' : 'days'}`;
+
+    const firstDay = new Date(currentYear, currentMonth, 1).getDay();
+    const daysInMonth = new Date(currentYear, currentMonth + 1, 0).getDate();
+    const todayStr = toISODate(new Date());
+    const prefix = monthKey(currentYear, currentMonth);
+
+    const cells = [];
+    for (let i = 0; i < firstDay; i += 1) {
+      cells.push('<div class="cal-spacer" aria-hidden="true"></div>');
+    }
+    for (let day = 1; day <= daysInMonth; day += 1) {
+      const iso = `${prefix}-${String(day).padStart(2, '0')}`;
+      const info = byDay[iso];
+      let lvl = '';
+      if (info && info.spend > 0) {
+        const ratio = info.spend / maxDaySpend;
+        lvl = ratio > 0.66 ? 'lvl-3' : ratio > 0.33 ? 'lvl-2' : 'lvl-1';
+      }
+      const cls = [
+        'cal-cell',
+        lvl,
+        iso === todayStr ? 'is-today' : '',
+        iso === selectedCalDate ? 'is-selected' : '',
+      ].filter(Boolean).join(' ');
+      const dots = info
+        ? `${info.spend > 0 ? '<i class="cal-dot spend"></i>' : ''}${info.income > 0 ? '<i class="cal-dot in"></i>' : ''}`
+        : '';
+      cells.push(`
+        <button type="button" class="${cls}" data-cal-date="${iso}" aria-label="${escapeHtml(formatDateHeading(iso))}">
+          <span class="cal-day-num tabular">${day}</span>
+          <span class="cal-dots">${dots}</span>
+        </button>
+      `);
+    }
+
+    const gridEl = document.getElementById('calendar-grid');
+    gridEl.innerHTML = cells.join('');
+    gridEl.querySelectorAll('[data-cal-date]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        selectedCalDate = btn.dataset.calDate;
+        renderCalendar();
+      });
+    });
+
+    // Selected day detail list
+    const dayInfo = byDay[selectedCalDate];
+    const list = dayInfo ? dayInfo.list : [];
+    const dayNet = list.reduce((s, t) => s + (t.type === 'income' ? t.amount : -t.amount), 0);
+
+    document.getElementById('cal-selected-heading').textContent = formatDateHeading(selectedCalDate);
+    document.getElementById('cal-selected-total').textContent = list.length > 0 ? formatMoney(dayNet, { signed: true }) : '—';
+
+    const listCard = document.getElementById('cal-day-list-card');
+    const listEl = document.getElementById('cal-day-list');
+    const emptyEl = document.getElementById('cal-day-empty');
+    if (list.length > 0) {
+      emptyEl.classList.add('hidden');
+      listCard.classList.remove('hidden');
+      listEl.innerHTML = list.map(txRowHtml).join('');
+      attachTxRowListeners(listEl);
+    } else {
+      listCard.classList.add('hidden');
+      emptyEl.classList.remove('hidden');
+      document.getElementById('cal-day-empty-text').textContent = `No entries on ${formatDateHeading(selectedCalDate)}.`;
+    }
   }
 
   function renderBudgets() {
@@ -799,8 +996,8 @@
 
     renderTxModalControls();
     openSheet('tx-sheet');
-    if (!existing) {
-      setTimeout(() => document.getElementById('tx-amount').focus(), 200);
+    if (!existing && window.matchMedia('(pointer: fine)').matches) {
+      setTimeout(() => document.getElementById('tx-amount').focus(), 260);
     }
   }
 
@@ -1042,11 +1239,15 @@
       const today = new Date();
       currentYear = today.getFullYear();
       currentMonth = today.getMonth();
+      selectedCalDate = toISODate(today);
       render();
     });
 
     // Home & navigation actions
-    document.getElementById('tab-add-btn').addEventListener('click', () => openTxModal());
+    document.getElementById('tab-add-btn').addEventListener('click', () => {
+      const prefill = activeTab === 'activity' && activityMode === 'calendar' ? { date: selectedCalDate } : null;
+      openTxModal(null, prefill);
+    });
     document.getElementById('empty-add-btn').addEventListener('click', () => openTxModal());
     document.getElementById('home-see-all').addEventListener('click', () => switchTab('activity'));
     document.getElementById('home-see-budgets').addEventListener('click', () => switchTab('budgets'));
@@ -1069,6 +1270,40 @@
     document.getElementById('sheet-backdrop').addEventListener('click', closeSheets);
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') closeSheets();
+    });
+
+    // Daily chart controls
+    document.querySelectorAll('.range-pill[data-daily-range]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        dailyRange = Number(btn.dataset.dailyRange);
+        selectedChartDate = null;
+        renderDailyChart();
+      });
+    });
+    document.getElementById('daily-open-day-btn').addEventListener('click', () => {
+      if (!selectedChartDate) return;
+      const [y, m] = selectedChartDate.split('-').map(Number);
+      if (y && m) {
+        currentYear = y;
+        currentMonth = m - 1;
+      }
+      selectedCalDate = selectedChartDate;
+      activityMode = 'calendar';
+      switchTab('activity');
+    });
+
+    // Activity mode & calendar actions
+    document.querySelectorAll('.seg-btn[data-activity-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activityMode = btn.dataset.activityMode;
+        renderActivity();
+      });
+    });
+    document.getElementById('cal-add-day-btn').addEventListener('click', () => {
+      openTxModal(null, { date: selectedCalDate });
+    });
+    document.getElementById('cal-day-empty-add').addEventListener('click', () => {
+      openTxModal(null, { date: selectedCalDate });
     });
 
     // Activity search & filters
